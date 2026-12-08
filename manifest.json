@@ -4,8 +4,8 @@
         "name": "Paradox AntiCheat",
         "description": "A utility to fight against malicious hackers on Bedrock Edition ~ v6.11.0",
         "uuid": "6ff2d900-27fb-40b1-b3c3-1174a0ecd26e",
-        "version": [6, 11, 0],
-        "min_engine_version": [1, 26, 60]
+        "version": [6, 12, 0],
+        "min_engine_version": [1, 26, 70]
     },
     "metadata": {
         "authors": ["Visual1mpact"],
@@ -31,11 +31,11 @@
     "dependencies": [
         {
             "module_name": "@minecraft/server",
-            "version": "2.12.0-beta"
+            "version": "2.13.0-beta"
         },
         {
             "module_name": "@minecraft/server-ui",
-            "version": "2.4.0-beta"
+            "version": "2.5.0-beta"
         },
         {
             "module_name": "@minecraft/server-net",

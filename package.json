@@ -1,6 +1,6 @@
 {
     "name": "paradox-anticheat",
-    "version": "6.11.0",
+    "version": "6.12.0",
     "productName": "Paradox-AntiCheat",
     "description": "A utility to fight against malicious hackers on Bedrock Edition",
     "private": true,
@@ -24,29 +24,29 @@
         "typescript": "7.0.2"
     },
     "dependencies": {
-        "@minecraft/debug-utilities": "1.0.0-beta.1.26.60-stable",
+        "@minecraft/debug-utilities": "1.0.0-beta.1.26.70-stable",
         "@minecraft/math": "2.4.1",
-        "@minecraft/server": "2.12.0-beta.1.26.60-stable",
-        "@minecraft/server-admin": "1.0.0-beta.1.26.60-stable",
-        "@minecraft/server-net": "1.0.0-beta.1.26.60-stable",
-        "@minecraft/server-ui": "2.4.0-beta.1.26.60-stable",
+        "@minecraft/server": "2.13.0-beta.1.26.70-stable",
+        "@minecraft/server-admin": "1.0.0-beta.1.26.70-stable",
+        "@minecraft/server-net": "1.0.0-beta.1.26.70-stable",
+        "@minecraft/server-ui": "2.5.0-beta.1.26.70-stable",
         "crypto-es": "3.1.3"
     },
     "overrides": {
         "@minecraft/math": {
-            "@minecraft/server": "2.12.0-beta.1.26.60-stable"
+            "@minecraft/server": "2.13.0-beta.1.26.70-stable"
         },
         "@minecraft/server-ui": {
-            "@minecraft/server": "2.12.0-beta.1.26.60-stable"
+            "@minecraft/server": "2.13.0-beta.1.26.70-stable"
         },
         "@minecraft/server-net": {
-            "@minecraft/server": "2.12.0-beta.1.26.60-stable"
+            "@minecraft/server": "2.13.0-beta.1.26.70-stable"
         },
         "@minecraft/server-admin": {
-            "@minecraft/server": "2.12.0-beta.1.26.60-stable"
+            "@minecraft/server": "2.13.0-beta.1.26.70-stable"
         },
         "@minecraft/debug-utilities": {
-            "@minecraft/server": "2.12.0-beta.1.26.60-stable"
+            "@minecraft/server": "2.13.0-beta.1.26.70-stable"
         }
     },
     "prettier": {
