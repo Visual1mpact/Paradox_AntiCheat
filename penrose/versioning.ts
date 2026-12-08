@@ -1,1 +1,1 @@
-export const paradoxVersion = "v6.11.0";
+export const paradoxVersion = "v6.12.0";
