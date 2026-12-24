@@ -14,3 +14,6 @@
 
 # Ignore Bedrock Dedicated Server directories at the root level
 /bedrock-server-*/
+
+# No more locking packages to prevent security vulnerabilities
+package-lock.json
