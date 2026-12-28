@@ -3,109 +3,162 @@ import { Command } from "../../classes/core/command-handler";
 import { PlayerCache } from "../../classes/cache/player-cache";
 import { PlayerLocationCache } from "../../classes/cache/player-location-cache";
 
-/**
- * Result structure for parsed coordinate arguments.
- */
-interface CoordinateTarget {
-    readonly player: Player;
-    readonly location: { readonly x: number; readonly y: number; readonly z: number };
+interface Vec3 {
+    readonly x: number;
+    readonly y: number;
+    readonly z: number;
 }
 
-/**
- * Result structure for parsed player-to-player arguments.
- */
-interface PlayerTargetPair {
-    readonly source: Player;
-    readonly destination: Player;
+type ParsedTpaAction = { readonly kind: "player"; readonly source: Player; readonly destination: Player } | { readonly kind: "coords"; readonly player: Player; readonly location: Vec3 };
+
+interface FlagAccumulator {
+    sourceTokens: string[];
+    destTokens: string[];
+    coordTokens: string[];
+    activeFlag: "source" | "dest" | "coords" | undefined;
 }
 
+const SOURCE_FLAGS = new Set(["-s", "--source", "--from"]);
+const DEST_FLAGS = new Set(["-d", "--dest", "--destination", "--to"]);
+const COORD_FLAGS = new Set(["-c", "--coords", "--xyz"]);
+
 /**
- * Cleans and trims raw command argument strings.
+ * Strips outer quotes and stray '@' characters without altering internal spaces.
  *
- * @param {string} name - Raw string.
- * @returns {string} Cleaned string.
+ * @param {string} value - Raw token.
+ * @returns {string} Cleaned token.
  */
-function cleanName(name: string): string {
-    return name.trim().replace(/["@]/g, "");
+function cleanToken(value: string): string {
+    return value
+        .trim()
+        .replace(/^["']|["']$/g, "")
+        .replace(/@/g, "")
+        .trim();
 }
 
 /**
- * Attempts to parse player and numeric X, Y, Z coordinates from arguments.
+ * Tokenizes arguments while respecting double/single-quoted multi-word names.
  *
- * @param {readonly string[]} args - Cleaned arguments array.
- * @returns {CoordinateTarget | undefined} Parsed player and location, or undefined if invalid.
+ * @param {readonly string[]} args - Raw argument list.
+ * @returns {string[]} Tokenized strings.
  */
-function parseCoordinates(args: readonly string[]): CoordinateTarget | undefined {
-    if (args.length < 4) return undefined;
+function tokenizeArgs(args: readonly string[]): string[] {
+    const joined = args.join(" ").trim();
+    if (!joined) return [];
 
-    const zStr = args[args.length - 1];
-    const yStr = args[args.length - 2];
-    const xStr = args[args.length - 3];
+    const tokens: string[] = [];
+    const pattern = /"([^"]+)"|'([^']+)'|(\S+)/g;
+    let match: RegExpExecArray | null;
 
-    if (!zStr || !yStr || !xStr) return undefined;
-
-    const x = parseFloat(xStr);
-    const y = parseFloat(yStr);
-    const z = parseFloat(zStr);
-
-    if (isNaN(x) || isNaN(y) || isNaN(z)) return undefined;
-
-    const playerName = args.slice(0, args.length - 3).join(" ");
-    const player = PlayerCache.getPlayerByName(playerName);
-
-    if (!player || !player.isValid) return undefined;
-
-    return { player, location: { x, y, z } };
-}
-
-/**
- * Determines player-to-player targets based on positional argument splits.
- *
- * @param {readonly string[]} args - Cleaned arguments array.
- * @returns {PlayerTargetPair | undefined} Pair of players, or undefined if not resolved.
- */
-function parsePlayerPair(args: readonly string[]): PlayerTargetPair | undefined {
-    const len = args.length;
-    if (len < 2) return undefined;
-
-    if (len === 2) {
-        const p1 = PlayerCache.getPlayerByName(args[0]!);
-        const p2 = PlayerCache.getPlayerByName(args[1]!);
-        if (p1?.isValid && p2?.isValid) return { source: p1, destination: p2 };
-        return undefined;
+    while ((match = pattern.exec(joined)) !== null) {
+        const token = cleanToken(match[1] ?? match[2] ?? match[3] ?? "");
+        if (token) tokens.push(token);
     }
 
-    for (let splitIndex = 1; splitIndex < len; splitIndex++) {
-        const name1 = args.slice(0, splitIndex).join(" ");
-        const name2 = args.slice(splitIndex).join(" ");
+    return tokens;
+}
 
-        const p1 = PlayerCache.getPlayerByName(name1);
-        const p2 = PlayerCache.getPlayerByName(name2);
+/**
+ * Parses three numeric coordinate strings into a Vec3.
+ *
+ * @param {string[]} values - Candidate X, Y, Z tokens.
+ * @returns {Vec3 | undefined} Valid coordinates or undefined.
+ */
+function parseVec3(values: string[]): Vec3 | undefined {
+    if (values.length !== 3) return undefined;
 
-        if (p1?.isValid && p2?.isValid) {
-            return { source: p1, destination: p2 };
+    const x = Number(values[0]);
+    const y = Number(values[1]);
+    const z = Number(values[2]);
+
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return undefined;
+    return { x, y, z };
+}
+
+/**
+ * Resolves an online player by name in O(1) via PlayerCache.
+ *
+ * @param {string[]} tokens - Name tokens.
+ * @returns {Player | undefined} Valid online player.
+ */
+function resolvePlayer(tokens: string[]): Player | undefined {
+    const name = tokens.join(" ").trim();
+    if (!name) return undefined;
+
+    const player = PlayerCache.getPlayerByName(name);
+    return player?.isValid ? player : undefined;
+}
+
+/**
+ * Consumes a single token into the flag accumulator.
+ *
+ * @param {FlagAccumulator} state - Mutable parser state.
+ * @param {string} token - Current token.
+ * @returns {boolean} True if token was recognized as a flag.
+ */
+function applyFlagToken(state: FlagAccumulator, token: string): boolean {
+    const lower = token.toLowerCase();
+    if (SOURCE_FLAGS.has(lower)) {
+        state.activeFlag = "source";
+        return true;
+    }
+    if (DEST_FLAGS.has(lower)) {
+        state.activeFlag = "dest";
+        return true;
+    }
+    if (COORD_FLAGS.has(lower)) {
+        state.activeFlag = "coords";
+        return true;
+    }
+    return false;
+}
+
+/**
+ * Parses strictly flag-based TPA syntax (-s/--source, -d/--dest, -c/--coords).
+ *
+ * @param {readonly string[]} tokens - Tokenized arguments.
+ * @returns {ParsedTpaAction | undefined} Resolved action, or undefined if flags/targets are invalid.
+ */
+function parseFlaggedTpa(tokens: readonly string[]): ParsedTpaAction | undefined {
+    const state: FlagAccumulator = { sourceTokens: [], destTokens: [], coordTokens: [], activeFlag: undefined };
+    let usedFlags = false;
+
+    for (const token of tokens) {
+        if (applyFlagToken(state, token)) {
+            usedFlags = true;
+            continue;
         }
+        if (state.activeFlag === "source") state.sourceTokens.push(token);
+        else if (state.activeFlag === "dest") state.destTokens.push(token);
+        else if (state.activeFlag === "coords") state.coordTokens.push(token);
     }
 
-    return undefined;
+    if (!usedFlags) return undefined;
+
+    const source = resolvePlayer(state.sourceTokens);
+    if (!source) return undefined;
+
+    const coords = parseVec3(state.coordTokens);
+    if (coords) return { kind: "coords", player: source, location: coords };
+
+    const destination = resolvePlayer(state.destTokens);
+    if (!destination) return undefined;
+
+    return { kind: "player", source, destination };
 }
 
 /**
- * Executes player-to-player teleportation with location cache lookup and safety checks.
+ * Executes player-to-player teleportation.
  *
- * @param {ChatSendBeforeEvent} message - Message context.
- * @param {Player} source - Source player to teleport.
- * @param {Player} destination - Destination target player.
+ * @param {ChatSendBeforeEvent} message - Command message context.
+ * @param {Player} source - Player being teleported.
+ * @param {Player} destination - Target player.
  */
 function executePlayerTeleport(message: ChatSendBeforeEvent, source: Player, destination: Player): void {
     const transform = PlayerLocationCache.getTransform(destination);
-    const location = transform?.location ?? destination.location;
-    const dimension = transform?.dimension ?? destination.dimension;
-    const rotation = transform?.rotation ?? destination.getRotation();
-
-    const result = source.tryTeleport(location, {
-        dimension,
-        rotation,
+    const result = source.tryTeleport(transform?.location ?? destination.location, {
+        dimension: transform?.dimension ?? destination.dimension,
+        rotation: transform?.rotation ?? destination.getRotation(),
         facingLocation: destination.getViewDirection(),
         checkForBlocks: true,
         keepVelocity: false,
@@ -113,19 +166,20 @@ function executePlayerTeleport(message: ChatSendBeforeEvent, source: Player, des
 
     if (!result) {
         message.sender.sendMessage("§o§c[Paradox] Unable to teleport. Please try again.");
-    } else {
-        message.sender.sendMessage(`§2[§7Paradox§2]§o§7 Teleported '${source.name}§7' to '${destination.name}§7'.`);
+        return;
     }
+
+    message.sender.sendMessage(`§2[§7Paradox§2]§o§7 Teleported '${source.name}§7' to '${destination.name}§7'.`);
 }
 
 /**
- * Executes coordinate-based teleportation for a player.
+ * Executes coordinate teleportation for a player.
  *
- * @param {ChatSendBeforeEvent} message - Message context.
- * @param {Player} target - Target player to teleport.
- * @param {{ x: number; y: number; z: number }} location - Destination grid coordinates.
+ * @param {ChatSendBeforeEvent} message - Command message context.
+ * @param {Player} target - Target player.
+ * @param {Vec3} location - Grid coordinates.
  */
-function executeCoordinateTeleport(message: ChatSendBeforeEvent, target: Player, location: { readonly x: number; readonly y: number; readonly z: number }): void {
+function executeCoordinateTeleport(message: ChatSendBeforeEvent, target: Player, location: Vec3): void {
     const result = target.tryTeleport(location, {
         checkForBlocks: true,
         keepVelocity: false,
@@ -133,19 +187,20 @@ function executeCoordinateTeleport(message: ChatSendBeforeEvent, target: Player,
 
     if (!result) {
         message.sender.sendMessage("§o§c[Paradox] Unable to teleport to destination coordinates. Check for obstructive blocks.");
-    } else {
-        message.sender.sendMessage(`§2[§7Paradox§2]§o§7 Teleported '${target.name}§7' to X: ${location.x}, Y: ${location.y}, Z: ${location.z}.`);
+        return;
     }
+
+    message.sender.sendMessage(`§2[§7Paradox§2]§o§7 Teleported '${target.name}§7' to X: ${location.x}, Y: ${location.y}, Z: ${location.z}.`);
 }
 
 /**
- * Represents the tpa command with player-to-player and grid coordinate teleportation capabilities.
+ * Represents the tpa command with strictly enforced flag syntax.
  */
 export const tpaCommand: Command = {
     name: "tpa",
     description: "Assistance to teleport a player to another player or directly to grid coordinates.",
-    usage: "{prefix}tpa <player> <player | x y z>",
-    examples: [`{prefix}tpa Lucy Steve`, `{prefix}tpa Lucy 100 64 -200`, `{prefix}tpa @Steve @Lucy`],
+    usage: "{prefix}tpa -s <player> (-d <player> | -c <x y z>)",
+    examples: [`{prefix}tpa -s "Dark Knight" -d "Red Fox"`, `{prefix}tpa -s Dark Knight -d Red Fox`, `{prefix}tpa -s "Dark Knight" -c 100 64 -200`],
     category: "Moderation",
     securityClearance: 3,
     icon: "textures/blocks/end_portal.png",
@@ -162,48 +217,51 @@ export const tpaCommand: Command = {
         actions: [
             {
                 name: "Teleport to Player",
-                command: undefined,
-                description: "Choose source and destination players.",
-                requiredFields: ["playerSelection", "targetPlayerSelection"],
+                command: ["-s", "-d"],
+                description: "Choose source (-s) and destination (-d) players.",
+                requiredFields: ["sourcePlayer", "destPlayer"],
                 generateModalForm: true,
                 icon: "textures/ui/icon_multiplayer.png",
             },
             {
                 name: "Teleport to Coordinates",
-                command: undefined,
-                description: "Choose source player and target X, Y, Z grid coordinates.",
-                requiredFields: ["playerSelection", "xCoordinate", "yCoordinate", "zCoordinate"],
+                command: ["-s", "-c"],
+                description: "Choose source player (-s) and target X, Y, Z grid coordinates (-c).",
+                requiredFields: ["sourcePlayer", "coordX", "coordY", "coordZ"],
                 generateModalForm: true,
                 icon: "textures/items/compass_item.png",
             },
         ],
         dynamicFields: [
             {
-                name: "\nTeleport Player:",
+                name: "\nSource Player:",
+                arg: "-s",
                 type: "dropdown",
                 sourceType: "players",
-                requiredFields: ["playerSelection"],
+                requiredFields: ["sourcePlayer"],
             },
             {
                 name: "\nDestination Player:",
+                arg: "-d",
                 type: "dropdown",
                 sourceType: "players",
-                requiredFields: ["targetPlayerSelection"],
+                requiredFields: ["destPlayer"],
             },
             {
-                name: "\nX Coordinate",
+                name: "\nX Coordinate:",
+                arg: "-c",
                 type: "text",
-                requiredFields: ["xCoordinate"],
+                requiredFields: ["coordX"],
             },
             {
-                name: "\nY Coordinate",
+                name: "\nY Coordinate:",
                 type: "text",
-                requiredFields: ["yCoordinate"],
+                requiredFields: ["coordY"],
             },
             {
-                name: "\nZ Coordinate",
+                name: "\nZ Coordinate:",
                 type: "text",
-                requiredFields: ["zCoordinate"],
+                requiredFields: ["coordZ"],
             },
         ],
     },
@@ -217,20 +275,17 @@ export const tpaCommand: Command = {
     execute: (message?: ChatSendBeforeEvent, args: string[] = []): void => {
         if (!message) return;
 
-        const cleanedArgs = args.map(cleanName);
-
-        const coordTarget = parseCoordinates(cleanedArgs);
-        if (coordTarget) {
-            executeCoordinateTeleport(message, coordTarget.player, coordTarget.location);
+        const action = parseFlaggedTpa(tokenizeArgs(args));
+        if (!action) {
+            message.sender.sendMessage("§o§c[Paradox] Invalid arguments. Use -s <player> -d <player> or -s <player> -c <x y z>.");
             return;
         }
 
-        const playerPair = parsePlayerPair(cleanedArgs);
-        if (playerPair) {
-            executePlayerTeleport(message, playerPair.source, playerPair.destination);
+        if (action.kind === "coords") {
+            executeCoordinateTeleport(message, action.player, action.location);
             return;
         }
 
-        message.sender.sendMessage("§o§c[Paradox] Invalid arguments. Provide two player names or a player name followed by X Y Z coordinates.");
+        executePlayerTeleport(message, action.source, action.destination);
     },
 };

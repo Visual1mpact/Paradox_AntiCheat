@@ -567,32 +567,33 @@ The `setclearance` command allows administrators to dynamically alter the securi
 
 ## tpa
 ### At A Glance
-The `tpa` command allows players to teleport directly to another player or to specific grid coordinates, streamlining coordination and movement across the server. It handles multi-word player names, validates destination coordinates, and prevents teleportation for imprisoned players.
+The `tpa` command allows administrators to teleport a player to another player or to specific grid coordinates using explicit flags. It supports multi-word player names (with or without quotes), validates destination coordinates, and checks for obstructive blocks.
 
 ?> Required Clearance Level To Execute: `3`
 
-> Usage: ":tpa <player> <player | x y z>"  
-> Example: :tpa Lucy Steve  
-> Example: :tpa Lucy 100 64 -200  
-> Example: :tpa Steve Lucy  
+> Usage: ":tpa -s <player> ( -d <player> | -c <x y z> )"  
+> Example: :tpa -s "Dark Knight" -d "Red Fox"  
+> Example: :tpa -s Dark Knight -d Red Fox  
+> Example: :tpa -s "Dark Knight" -c 100 64 -200
+
+### **Flags**
+- `-s | --source | --from <player>`: Specifies the source player to teleport.
+- `-d | --dest | --destination | --to <player>`: Specifies the destination player.
+- `-c | --coords | --xyz <x y z>`: Specifies target X, Y, Z grid coordinates.
 
 ### **Behavior & Rules**
-- **Player & Target Selection:**
-  - Accepts one or two-word player names. Quotes are optional for names containing spaces.
-  - Supports targeting either another player or specific X, Y, Z grid coordinates.
-  - Target players must exist and be valid; otherwise, the command fails.
-- **Restrictions:**
-  - Cannot be used if the sender is imprisoned.
+- **Flags Required:** Positional syntax without flags is no longer accepted; you must specify a source flag and either a destination flag or coordinates flag.
+- **Multi-Word Names:** Supports single- and double-quoted names (e.g., `"Dark Knight"`) as well as unquoted space-separated names when delimited by flags.
 - **Teleportation Logic:**
-  - **Player Destination:** Teleports the specified player to the target player's current location, synchronizing dimension, rotation, and view direction.
-  - **Coordinate Destination:** Teleports the specified player directly to the target X, Y, Z coordinates.
-  - Both modes include safety checks to prevent teleporting into solid blocks and reset velocity upon arrival.
+  - **Player Destination:** Teleports the source player to the destination player's cached or current location, synchronizing dimension, rotation, and view direction.
+  - **Coordinate Destination:** Teleports the source player directly to the specified X, Y, Z coordinates.
+  - Both modes run block-safety checks and reset velocity upon arrival.
 - **Feedback Messages:**
-  - Success (Player): `Teleported '<Player1>' to '<Player2>'.`
-  - Success (Coordinates): `Teleported '<Player>' to X: <x>, Y: <y>, Z: <z>.`
+  - Success (Player): `Teleported '<source>' to '<destination>'.`
+  - Success (Coordinates): `Teleported '<player>' to X: <x>, Y: <y>, Z: <z>.`
   - Failure (Block Obstruction): `Unable to teleport to destination coordinates. Check for obstructive blocks.`
   - Failure (General): `Unable to teleport. Please try again.`
-  - Invalid Arguments: `Invalid arguments. Provide two player names or a player name followed by X Y Z coordinates.`
+  - Invalid Arguments: `Invalid arguments. Use -s <player> -d <player> or -s <player> -c <x y z>.`
 
 ---
 

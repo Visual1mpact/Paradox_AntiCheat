@@ -165,7 +165,8 @@ export class CommandHandler {
      * @returns {Promise<boolean>} True if processed as a command, false otherwise
      */
     public async handleCommand(message: ChatSendBeforeEvent, player: Player, prefix: string): Promise<boolean> {
-        const args = message.message.slice(prefix.length).trim().split(/\s+/);
+        const rawArgs = message.message.slice(prefix.length).trim();
+        const args = rawArgs.match(/"[^"]*"|'[^']*'|\S+/g) ?? [];
         const commandName = args.shift()?.toLowerCase();
         if (!commandName) return false;
 
@@ -295,10 +296,18 @@ export class CommandHandler {
         const targetCommand = helpAliases.includes(commandName) ? args[0]?.toLowerCase() : commandName;
         if (!targetCommand) {
             this.displayAllCommands(player);
-        } else {
-            const info = this.getCommandInfo(targetCommand, player);
-            player.sendMessage(info.join("\n") || "\n§2[§7Paradox§2]§o§7 Command not found.");
+            return;
         }
+
+        const command = this.commands.get(targetCommand) ?? this.masterCommands.get(targetCommand);
+        const playerClearance = this.getPlayerClearance(player);
+        if (command && !this.checkCommandPermission(command, undefined, playerClearance)) {
+            player.sendMessage("§2[§7Paradox§2]§o§7 Insufficient clearance to view help for this command.");
+            return;
+        }
+
+        const info = this.getCommandInfo(targetCommand, player);
+        player.sendMessage(info.join("\n"));
     }
 
     /**

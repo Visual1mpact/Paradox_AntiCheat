@@ -726,31 +726,32 @@ Requests have a `60` second timeout. Players are notified when a request is sent
 ?> Required Clearance Level To Execute: `1`
 
 ### How It Works
-1. **Send a request** – Use `:tpr <player>` to request teleporting to another player.
+1. **Send a request** – Use `:tpr <player>` to request teleporting to another player (supports multi-word names with or without quotes, such as `:tpr "Dark Knight"`).
 2. **Accept a request** – Use `:tpr accept` to accept a pending teleport request.
 3. **Deny a request** – Use `:tpr deny` to deny a pending teleport request.
 4. Requests automatically expire after 60 seconds if no response is given.
 5. Players cannot send requests to themselves.
-6. Players in prison cannot send teleport requests.
+6. Restricted/imprisoned players cannot send or complete teleport requests.
 
 ### Usage
 
 > :tpr <player>       - Send a teleport request to <player>  
 > :tpr accept         - Accept the pending teleport request  
 > :tpr deny           - Deny the pending teleport request  
-> :tpr help           - Show help for the teleport request system  
+> :tpr help           - Show help for the teleport request system
 
 
 ### Examples
 
 > :tpr Lucy  
-> :tpr Steve  
+> :tpr "Dark Knight"  
 > :tpr accept  
-> :tpr deny  
+> :tpr deny
 
 ### Notes
-- Only one teleport request can be pending for a player at a time.
-- Players receive messages about the status of their requests (sent, accepted, denied, or timed out).
+- Only one outgoing request per sender and one pending incoming request per receiver can be active at a time.
+- Active requests are automatically cleaned up if either player leaves the server.
+- Players receive messages about the status of their requests (sent, accepted, denied, restricted, or timed out).
 
 ---
 
